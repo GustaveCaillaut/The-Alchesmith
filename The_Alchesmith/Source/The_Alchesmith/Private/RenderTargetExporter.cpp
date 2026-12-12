@@ -2,16 +2,16 @@
 #include "ImageUtils.h"
 #include "RenderUtils.h"
 
-static int32 const N = 64; //Taille de l'image à l'export
+static int32 const N = 64; // Exported image size
 
-// Petit utilitaire: luminance (0..255)
+// Small helper: luminance (0..255)
 static FORCEINLINE float Luma(const FColor& C) {
     return 0.2126f * C.R + 0.7152f * C.G + 0.0722f * C.B;
 }
 
-// Seuils simples (à ajuster si besoin)
-static constexpr float kInkLumCut = 220.f; // en dessous = contenu (traits sombres)
-static constexpr int32 kCropMargin = 2;     // marge (pixels) autour de la bbox
+// Simple thresholds (tune if needed)
+static constexpr float kInkLumCut = 220.f; // below = content (dark strokes)
+static constexpr int32 kCropMargin = 2;     // margin (pixels) around the bbox
 
 TArray<float> URenderTargetExporter::ExportRenderTargetToBinary(UTextureRenderTarget2D* renderTarget) {
     if (renderTarget == NULL) {
@@ -26,12 +26,12 @@ TArray<float> URenderTargetExporter::ExportRenderTargetToBinary(UTextureRenderTa
     int32 const sizex = renderTarget->SizeX;
     int32 const sizey = renderTarget->SizeY;
 
-    // --- NOUVEAU: bbox auto des pixels sombres (fond blanc ignoré) ---
+    // --- Automatic bbox of dark pixels (white background ignored) ---
     int32 minX = sizex, minY = sizey, maxX = -1, maxY = -1;
     for (int32 y = 0; y < sizey; ++y) {
         const int32 row = y * sizex;
         for (int32 x = 0; x < sizex; ++x) {
-            if (Luma(pixels[row + x]) <= kInkLumCut) { // pixel “encre”
+            if (Luma(pixels[row + x]) <= kInkLumCut) { // "ink" pixel
                 if (x < minX) minX = x;
                 if (y < minY) minY = y;
                 if (x > maxX) maxX = x;
@@ -39,12 +39,12 @@ TArray<float> URenderTargetExporter::ExportRenderTargetToBinary(UTextureRenderTa
             }
         }
     }
-    // si rien détecté: on garde toute l'image
+    // nothing detected: keep the whole image
     if (maxX < 0 || maxY < 0) {
         minX = 0; minY = 0; maxX = sizex - 1; maxY = sizey - 1;
     }
 
-    // marge simple + clamp
+    // simple margin + clamp
     minX = FMath::Max(0, minX - kCropMargin);
     minY = FMath::Max(0, minY - kCropMargin);
     maxX = FMath::Min(sizex - 1, maxX + kCropMargin);
@@ -53,7 +53,7 @@ TArray<float> URenderTargetExporter::ExportRenderTargetToBinary(UTextureRenderTa
     const int32 srcW = maxX - minX + 1;
     const int32 srcH = maxY - minY + 1;
 
-    // --- NOUVEAU: extraire la zone croppée (à partir du buffer déjà lu) ---
+    // --- Extract the cropped area (from the buffer already read) ---
     TArray<FColor> cropped;
     cropped.SetNumUninitialized(srcW * srcH);
     for (int32 y = 0; y < srcH; ++y) {
@@ -65,17 +65,17 @@ TArray<float> URenderTargetExporter::ExportRenderTargetToBinary(UTextureRenderTa
         );
     }
 
-    // --- Resize à partir de l’image croppée ---
+    // --- Resize from the cropped image ---
     TArray<FColor> dstDownScaled;
     dstDownScaled.SetNumUninitialized(N * N);
     FImageUtils::ImageResize(srcW, srcH, cropped, N, N, dstDownScaled, /*bLinearSpace*/ false);
 
-    // --- Binarisation identique (mais tu peux garder en niveaux de gris si tu veux) ---
+    // --- Same binarization (grayscale could be kept instead) ---
     TArray<float> binaryImage;
     binaryImage.Reserve(N * N);
     for (const FColor& pixel : dstDownScaled) {
         binaryImage.Add((pixel.R + pixel.G + pixel.B < 250 * 3) ? 0.0f : 1.0f);
-        // ou: float g = Luma(pixel)/255.f; binaryImage.Add(g <= 0.86f ? 1.f : 0.f);
+        // or: float g = Luma(pixel)/255.f; binaryImage.Add(g <= 0.86f ? 1.f : 0.f);
     }
 
     return binaryImage;

@@ -4,7 +4,7 @@ import sys, struct, math
 
 def read_chunks(wav_bytes):
     if wav_bytes[0:4] != b'RIFF' or wav_bytes[8:12] != b'WAVE':
-        raise ValueError("Pas un fichier RIFF/WAVE valide.")
+        raise ValueError("Not a valid RIFF/WAVE file.")
     pos = 12
     chunks = []
     while pos + 8 <= len(wav_bytes):
@@ -15,7 +15,7 @@ def read_chunks(wav_bytes):
         if cend > len(wav_bytes): break
         data = wav_bytes[cstart:cend]
         chunks.append((cid, csize, data))
-        pos = cend + (csize & 1)  # padding pair
+        pos = cend + (csize & 1)  # pad to even size
     return chunks
 
 def write_chunks(chunks):
@@ -28,7 +28,7 @@ def write_chunks(chunks):
 
 def get_samplerate(fmt_data):
     if len(fmt_data) < 8:
-        raise ValueError("Chunk fmt trop court.")
+        raise ValueError("fmt chunk too short.")
     return struct.unpack('<I', fmt_data[4:8])[0]
 
 def parse_audacity_labels(path):
@@ -50,12 +50,12 @@ def sec_to_samples(t, sr):
     return int(round(t * sr))
 
 def build_cue_chunk(labels, sr):
-    # cue chunk avec dwPosition rempli (nécessaire pour Unreal)
+    # cue chunk with dwPosition filled in (required by Unreal)
     entries = []
     for i, (t, _) in enumerate(labels, start=1):
         sample_off = sec_to_samples(t, sr)
         entry  = struct.pack('<I', i)           # dwIdentifier
-        entry += struct.pack('<I', sample_off)  # dwPosition = position en samples
+        entry += struct.pack('<I', sample_off)  # dwPosition = position in samples
         entry += b'data'                        # fccChunk
         entry += struct.pack('<I', 0)           # dwChunkStart
         entry += struct.pack('<I', 0)           # dwBlockStart
@@ -65,7 +65,7 @@ def build_cue_chunk(labels, sr):
     return (b'cue ', len(payload), payload)
 
 def build_list_adtl_chunk(labels, sr):
-    # LIST(adtl) contenant les labels (texte des marqueurs)
+    # LIST(adtl) holding the labels (marker text)
     sub = b'adtl'
     for i, (t, name) in enumerate(labels, start=1):
         if not name:
@@ -99,14 +99,14 @@ def inject_markers(wav_in, labels_path, wav_out):
     chunks = read_chunks(raw)
     fmt_chunk = next((d for (cid, _, d) in chunks if cid == b'fmt '), None)
     if fmt_chunk is None:
-        raise ValueError("Chunk 'fmt ' introuvable.")
+        raise ValueError("'fmt ' chunk not found.")
     sr = get_samplerate(fmt_chunk)
 
     labels = parse_audacity_labels(labels_path)
     if not labels:
-        raise ValueError("Aucun label valide trouvé dans le .txt Audacity.")
+        raise ValueError("No valid label found in the Audacity .txt file.")
 
-    # Supprimer anciens marqueurs
+    # Remove old markers
     filtered = []
     for (cid, csize, data) in chunks:
         if cid == b'cue ':
@@ -123,7 +123,7 @@ def inject_markers(wav_in, labels_path, wav_out):
     with open(wav_out, 'wb') as f:
         f.write(out_bytes)
 
-    print(f"✅ {len(labels)} marqueurs injectés dans {wav_out} (SR={sr} Hz)")
+    print(f"✅ {len(labels)} markers injected into {wav_out} (SR={sr} Hz)")
 
 def main():
     if len(sys.argv) != 4:
